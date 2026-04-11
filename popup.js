@@ -30,7 +30,8 @@ function processFile() {
       };
     });
 
-    document.getElementById("status").innerText = mails.length + " mails ready";
+    document.getElementById("status").innerText =
+      `set back and rest you ${mails.length} mails is in progress ... `;
 
     startAutomation(mails);
   };
