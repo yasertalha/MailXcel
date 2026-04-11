@@ -1,5 +1,11 @@
 document.getElementById("send").addEventListener("click", processFile);
 
+document.getElementById("stop").addEventListener("click", () => {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    chrome.tabs.sendMessage(tabs[0].id, { type: "STOP" });
+  });
+});
+
 function processFile() {
   const file = document.getElementById("file").files[0];
 
@@ -17,21 +23,19 @@ function processFile() {
     const json = XLSX.utils.sheet_to_json(sheet);
 
     const mails = json.map((row) => {
-      const recipients = extractSAPIds([
-        row["Reporting Manager"],
-        row["Recruiter"],
-        row["Initiator"],
-      ]);
+      const toIds = extractSAPIds([row["Reporting Manager"], row["Recruiter"]]);
+
+      const ccIds = extractSAPIds([row["Initiator"]]);
 
       return {
-        to: recipients.join(","), // comma format (we'll handle inside)
-        subject: `${row["Legacy Job Id"]} - React.js Developer - Available for Immediate Deployment`,
-        body: row["Mail Body"],
+        to: toIds.join(","),
+        cc: ccIds.join(","),
+        subject: `${row["Legacy Job Id"]} - React.js Developer – Available for Immediate Deployment`,
+        body: row["Mail Body"] || "",
       };
     });
 
-    document.getElementById("status").innerText =
-      `set back and rest you ${mails.length} mails is in progress ... `;
+    document.getElementById("status").innerText = mails.length + " mails ready";
 
     startAutomation(mails);
   };
@@ -75,9 +79,8 @@ function startAutomation(mails) {
 async function runBulkAutomation(mails) {
   console.log("🚀 Bulk automation started");
 
-  let shouldStop = false; // ✅ MUST be inside
+  let shouldStop = false;
 
-  // ✅ LISTENER MUST BE HERE (inside page context)
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === "STOP") {
       shouldStop = true;
@@ -109,10 +112,44 @@ async function runBulkAutomation(mails) {
     });
   }
 
+  // 🔥 Reusable recipient handler
+  async function fillRecipients(selector, value) {
+    if (!value) return;
+
+    const field = await wait(selector);
+    field.focus();
+
+    const recipients = value.split(",").map((r) => r.trim());
+
+    for (let i = 0; i < recipients.length; i++) {
+      if (shouldStop) return;
+
+      const id = recipients[i];
+
+      field.textContent = id;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+      await wait("ul.ms-FloatingSuggestionsList-container");
+      await delay(500);
+
+      const firstSuggestion = document.querySelector(
+        'ul.ms-FloatingSuggestionsList-container li button[role="option"]',
+      );
+
+      if (firstSuggestion) {
+        firstSuggestion.click();
+        console.log(`✅ Selected (${selector}):`, id);
+      } else {
+        console.log(`❌ No suggestion (${selector}):`, id);
+      }
+
+      await delay(1000);
+    }
+  }
+
   for (let i = 0; i < mails.length; i++) {
     if (shouldStop) {
-      console.log("🛑 Stopped by user");
-      alert("Stopped after " + i + " mails");
+      alert("🛑 Stopped after " + i + " mails");
       return;
     }
 
@@ -125,50 +162,35 @@ async function runBulkAutomation(mails) {
     await delay(3000);
 
     // STEP 2: TO
-    const toField = await wait('div[aria-label="To"]');
-    toField.focus();
+    await fillRecipients('div[aria-label="To"]', mail.to);
 
-    const recipients = mail.to.split(",").map((r) => r.trim());
+    // STEP 3: CC
+    await fillRecipients('div[aria-label="Cc"]', mail.cc);
 
-    for (let j = 0; j < recipients.length; j++) {
-      if (shouldStop) {
-        console.log("🛑 Stopped during recipients");
-        return;
-      }
-
-      const id = recipients[j];
-
-      toField.textContent = id;
-      toField.dispatchEvent(new InputEvent("input", { bubbles: true }));
-
-      await wait("ul.ms-FloatingSuggestionsList-container");
-      await delay(500);
-
-      const firstSuggestion = document.querySelector(
-        'ul.ms-FloatingSuggestionsList-container li button[role="option"]',
-      );
-
-      if (firstSuggestion) firstSuggestion.click();
-
-      await delay(1000);
-    }
-
-    // SUBJECT
+    // STEP 4: SUBJECT
     const subjectField = document.querySelector('input[aria-label="Subject"]');
     subjectField.value = mail.subject;
     subjectField.dispatchEvent(new Event("input", { bubbles: true }));
 
     await delay(1000);
 
-    // BODY
+    // STEP 5: BODY (preserve spacing)
     const body = document.querySelector('div[aria-label="Message body"]');
-    console.log("body : ", mail);
 
-    body.innerHTML = mail.body;
+    // Convert text → proper HTML
+    const formattedBody = mail.body
+      .split("\n") // split lines
+      .map((line) => `<div>${line || "<br>"}</div>`) // preserve empty lines
+      .join("");
+
+    body.innerHTML = formattedBody;
+
+    // trigger input so Outlook registers change
+    body.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
     await delay(2000);
 
-    // SEND
+    // STEP 6: SEND
     document.querySelector('button[aria-label="Send"]').click();
 
     await delay(4000);
