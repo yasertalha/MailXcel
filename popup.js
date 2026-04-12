@@ -314,8 +314,10 @@ async function runBulkAutomation(mails) {
     const mail = mails[i];
 
     updateOverlay(i, mails.length);
-
-    document.querySelector('button[aria-label="New email"]').click();
+    const newMailBtn =
+      document.querySelector('button[aria-label="New email"]') ||
+      document.querySelector('button[aria-label="New mail"]');
+    newMailBtn.click();
     await delay(3000);
 
     await fillRecipients('div[aria-label="To"]', mail.to);
