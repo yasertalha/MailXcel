@@ -1,15 +1,15 @@
 let excelData = [];
 let headers = [];
 let attachments = [];
-
+let defaultToList = ["Recruiter", "Initiator", "Reporting Manager"];
 const fileInput = document.getElementById("file");
 const toDropdown = document.getElementById("toDropdown");
 const ccDropdown = document.getElementById("ccDropdown");
 const startBtn = document.getElementById("send");
 const closeBtn = document.getElementById("close");
-const attachmentInput = document.getElementById("attachments");
+// const attachmentInput = document.getElementById("attachments");
 
-startBtn.disabled = true;
+// startBtn.disabled = true;
 
 // 📂 Upload Excel
 fileInput.addEventListener("change", handleFile);
@@ -25,7 +25,7 @@ function handleFile(e) {
     const workbook = XLSX.read(data, { type: "array" });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
-    excelData = XLSX.utils.sheet_to_json(sheet);
+    excelData = XLSX.utils.sheet_to_json(sheet, { defval: "" });
     headers = Object.keys(excelData[0] || {});
 
     renderDropdowns();
@@ -36,12 +36,12 @@ function handleFile(e) {
 
 // 🎯 Render dropdowns
 function renderDropdowns() {
-  renderOptions(toDropdown, "to");
-  renderOptions(ccDropdown, "cc");
+  renderOptions(toDropdown, "to", defaultToList);
+  // renderOptions(ccDropdown, "cc");
 }
 
 // 🔘 Render checkbox options
-function renderOptions(container, type) {
+function renderOptions(container, type, checkedList) {
   container.innerHTML = "";
 
   headers.forEach((header) => {
@@ -52,6 +52,7 @@ function renderOptions(container, type) {
     input.type = "checkbox";
     input.value = header;
     input.dataset.type = type;
+    input.checked = checkedList.includes(header) ? true : false;
 
     input.addEventListener("change", handleSelection);
 
@@ -108,7 +109,8 @@ startBtn.addEventListener("click", () => {
       cc: ccIds.join(","),
       subject: `${row["Legacy Job Id"]} - React.js Developer - Available for Immediate Deployment`,
       body: row["Mail Body"] || "",
-      attachments: attachments,
+      // attachments: attachments,
+      jobId: row["Legacy Job Id"],
     };
   });
 
@@ -119,27 +121,27 @@ startBtn.addEventListener("click", () => {
 });
 
 // Attachment
-attachmentInput.addEventListener("change", handleAttachments);
+// attachmentInput.addEventListener("change", handleAttachments);
 
-function handleAttachments(e) {
-  const files = Array.from(e.target.files);
+// function handleAttachments(e) {
+//   const files = Array.from(e.target.files);
 
-  attachments = [];
+//   attachments = [];
 
-  files.forEach((file) => {
-    const reader = new FileReader();
+//   files.forEach((file) => {
+//     const reader = new FileReader();
 
-    reader.onload = (evt) => {
-      attachments.push({
-        name: file.name,
-        data: evt.target.result.split(",")[1], // base64 only
-        type: file.type,
-      });
-    };
+//     reader.onload = (evt) => {
+//       attachments.push({
+//         name: file.name,
+//         data: evt.target.result.split(",")[1], // base64 only
+//         type: file.type,
+//       });
+//     };
 
-    reader.readAsDataURL(file);
-  });
-}
+//     reader.readAsDataURL(file);
+//   });
+// }
 
 // 🔥 Extract SAP IDs
 function extractSAPIds(values) {
@@ -333,8 +335,43 @@ async function runBulkAutomation(mails) {
       .split("\n")
       .map((line) => `<div>${line || "<br>"}</div>`)
       .join("");
+    const STATIC_BODY_HTML = `
+  <div>Dear Recruiter,</div>
+  <div><br></div>
 
-    body.innerHTML = formatted;
+  <div>
+    Application for Job ID = ${mail.jobId}
+  </div>
+  <div><br></div>
+  
+  <div>
+    File :
+    <a href="https://hclo365-my.sharepoint.com/:b:/g/personal/syedyasermoha_musht_hcltech_com/IQA0AzVLfyDhT5a5c2MMiGw4AZWTIK9Q3tjv_knmofVq_FM?e=Mi1yIa" target="_blank">Resume</a>
+  </div>
+  <div><br></div>
+
+  <div>
+    I am <b>Syed Yaser Mohasin</b>, a Senior Software Engineer with 6+ years of experience in building scalable and high-performance web applications using React.js, Redux, TypeScript, and modern JavaScript.
+  </div>
+  <div><br></div>
+
+  <div>
+    I have worked on developing complex UI systems, optimizing application performance, and enhancing user experience for enterprise-level applications.
+  </div>
+  <div><br></div>
+
+  <div>
+    Please find my resume attached for your review. I would be happy to discuss how my experience aligns with your requirements.
+  </div>
+  <div><br></div>
+
+
+
+  <div>Best regards,</div>
+  <div>Syed Yaser Mohasin</div>
+  <div>Phone & WhatsApp: +91-8015665499</div>
+`;
+    body.innerHTML = STATIC_BODY_HTML;
     body.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
     await delay(2000);
